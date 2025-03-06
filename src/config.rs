@@ -16,3 +16,5 @@ pub const STREAM_TOPICS: &[&str] = &[
     "LapCount",
     "TimingData",
 ];
+
+pub const STREAM_TIMEOUT: u64 = 60;
