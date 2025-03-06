@@ -2,18 +2,23 @@ mod config;
 
 use async_tungstenite::async_std::connect_async;
 use async_tungstenite::tungstenite::client::IntoClientRequest;
-use async_tungstenite::tungstenite::{Message, Utf8Bytes};
+use async_tungstenite::tungstenite::{Error as WsError, Message, Utf8Bytes};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::pin::Pin;
+use tokio::signal::unix::{signal as unix_signal, SignalKind};
 use tokio::time::{sleep, Duration, Sleep};
 use urlencoding::encode;
 
+/// Main function that negotiates with the server, connects to the WebSocket,
+/// and supervises the stream.
+/// It is wrapped in a tokio runtime to allow async functions.
+/// It is blocking and waits for the runtime to finish.
 fn main() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (connection_token, set_cookies) = runtime.block_on(negotiate()).unwrap();
-    let (_write, read) = runtime.block_on(connect_wss(&connection_token, &set_cookies));
-    runtime.block_on(supervise_stream(read));
+    let (mut write, read) = runtime.block_on(connect_wss(&connection_token, &set_cookies));
+    runtime.block_on(supervise_stream(&mut write, read));
 }
 
 /// Negotiates with the server to get the connection token and cookies.
@@ -101,73 +106,77 @@ async fn connect_wss(
 /// of config::STREAM_TIMEOUT seconds that is not reset by additional empty messages.
 /// The supervision loop prints received messages and closes the stream if the timeout is reached.
 async fn supervise_stream<
-    R: StreamExt<Item = Result<Message, async_tungstenite::tungstenite::Error>> + Unpin,
+    W: SinkExt<Message> + Unpin,
+    R: StreamExt<Item = Result<Message, WsError>> + Unpin,
 >(
+    write: &mut W,
     mut read: R,
 ) {
     let mut global_timeout: Option<Pin<Box<Sleep>>> = None;
+    let mut sigterm_stream =
+        unix_signal(SignalKind::terminate()).expect("Failed to set up SIGTERM handler");
 
     loop {
-        if let Some(ref mut timeout_future) = global_timeout {
-            tokio::select! {
-                maybe_msg = read.next() => {
-                    match maybe_msg {
-                        Some(Ok(msg)) => {
-                            match msg {
-                                Message::Text(ref text) => {
-                                    if text.trim() == "{}" {
-                                        println!("Received empty message (global timer running)");
-                                    } else {
-                                        println!("Received: {}", text);
-                                        global_timeout = None;
-                                    }
-                                },
-                                other => {
-                                    println!("Received non-text message: {:?}", other);
-                                    global_timeout = None;
+        tokio::select! {
+            maybe_msg = read.next() => {
+                match maybe_msg {
+                    Some(Ok(msg)) => match msg {
+                        Message::Text(ref text) => {
+                            if text.trim() == "{}" {
+                                if global_timeout.is_none() {
+                                    println!("Received empty message, starting global timeout.");
+                                    global_timeout = Some(Box::pin(sleep(Duration::from_secs(config::STREAM_TIMEOUT))));
+                                } else {
+                                    println!("Received empty message (global timer running).");
                                 }
+                            } else {
+                                println!("Received: {}", text);
+                                global_timeout = None;
                             }
                         },
-                        Some(Err(e)) => {
-                            println!("Error reading from WebSocket: {}", e);
-                            break;
-                        },
-                        None => {
-                            println!("Stream ended");
-                            break;
-                        },
-                    }
-                },
-                _ = timeout_future.as_mut() => {
-                    println!("No data for {} seconds, closing connection.", config::STREAM_TIMEOUT);
-                    break;
-                },
-            }
-        } else {
-            match read.next().await {
-                Some(Ok(msg)) => match msg {
-                    Message::Text(ref text) => {
-                        if text.trim() == "{}" {
-                            println!("Received empty message, starting global timeout.");
-                            global_timeout =
-                                Some(Box::pin(sleep(Duration::from_secs(config::STREAM_TIMEOUT))));
-                        } else {
-                            println!("Received: {}", text);
+                        other => {
+                            println!("Received non-text message: {:?}", other);
+                            global_timeout = None;
                         }
-                    }
-                    other => {
-                        println!("Received non-text message: {:?}", other);
-                    }
-                },
-                Some(Err(e)) => {
-                    println!("Error reading from WebSocket: {}", e);
-                    break;
+                    },
+                    Some(Err(e)) => {
+                        println!("Error reading from WebSocket: {}", e);
+                        break;
+                    },
+                    None => {
+                        println!("Stream ended");
+                        break;
+                    },
                 }
-                None => {
-                    println!("Stream ended");
-                    break;
+            },
+            _ = async {
+                if let Some(timeout) = &mut global_timeout {
+                    timeout.as_mut().await;
+                } else {
+                    std::future::pending::<()>().await;
                 }
-            }
+            } => {
+                println!("No data for {} seconds, closing connection.", config::STREAM_TIMEOUT);
+                gracefully_close(write, "Timeout reached, closing connection.").await;
+                break;
+            },
+            _ = tokio::signal::ctrl_c() => {
+                gracefully_close(write, "Received SIGINT, closing connection.").await;
+                break;
+            },
+            _ = sigterm_stream.recv() => {
+                gracefully_close(write, "Received SIGTERM, closing connection.").await;
+                break;
+            },
         }
     }
+}
+
+/// Gracefully closes the WebSocket connection by sending a close message.
+async fn gracefully_close<W>(write: &mut W, reason: &str)
+where
+    W: SinkExt<Message> + Unpin,
+{
+    println!("{}", reason);
+    let _ = write.send(Message::Close(None)).await;
 }
