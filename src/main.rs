@@ -168,6 +168,10 @@ async fn supervise_stream<
                 gracefully_close(write, "Received SIGINT, closing connection.", &shutdown_tx).await;
                 break;
             },
+            _ = termination_signal() => {
+                gracefully_close(write, "Received termination signal, closing connection.", &shutdown_tx).await;
+                break;
+            },
         }
     }
 }
@@ -182,4 +186,23 @@ where
     let _ = write.send(Message::Close(None)).await;
     // Send shutdown signal to close the WSS server.
     let _ = shutdown_tx.send(());
+}
+
+/// Waits for a termination signal.
+/// SIGTERM on Unix, CTRL_BREAK on Windows.
+async fn termination_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut sigterm = signal(SignalKind::terminate()).unwrap();
+        sigterm.recv().await;
+    }
+
+    #[cfg(windows)]
+    {
+        use tokio::signal::windows::ctrl_break;
+        if let Ok(mut ctrl_break) = ctrl_break() {
+            ctrl_break.recv().await;
+        }
+    }
 }
