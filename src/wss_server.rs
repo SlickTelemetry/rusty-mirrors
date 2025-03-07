@@ -46,13 +46,38 @@ async fn handle_connection(
     let ws_stream = accept_async(stream).await?;
     println!("New WebSocket connection: {}", addr);
 
-    let (mut ws_writer, _ws_reader) = ws_stream.split();
+    // Split into writer and reader.
+    let (mut ws_writer, mut ws_reader) = ws_stream.split();
     let mut rx = broadcast_tx.subscribe();
 
-    while let Ok(message) = rx.recv().await {
-        ws_writer
-            .send(Message::Text(Utf8Bytes::from(message)))
-            .await?;
+    loop {
+        tokio::select! {
+            // Listen for broadcast messages to send.
+            msg = rx.recv() => {
+                let message = msg?;
+                ws_writer.send(Message::Text(Utf8Bytes::from(message))).await?;
+            },
+            // Listen for a close or any message from the client.
+            client_msg = ws_reader.next() => {
+                match client_msg {
+                    Some(Ok(Message::Close(_))) => {
+                        println!("Client {} sent a close frame.", addr);
+                        break;
+                    },
+                    Some(Ok(_)) => {
+                        // Optionally log or ignore other client messages.
+                    },
+                    Some(Err(e)) => {
+                        println!("Error reading from client {}: {}", addr, e);
+                        break;
+                    },
+                    None => {
+                        println!("Client {} disconnected.", addr);
+                        break;
+                    }
+                }
+            },
+        }
     }
 
     println!("Connection {} closed", addr);
