@@ -5,7 +5,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::pin::Pin;
 use tokio::sync::broadcast;
-use tokio::time::{sleep, Duration, Sleep};
+use tokio::time::{Duration, Sleep, sleep};
 use urlencoding::encode;
 
 use crate::config;
@@ -169,7 +169,7 @@ where
 pub async fn termination_signal() {
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{signal, SignalKind};
+        use tokio::signal::unix::{SignalKind, signal};
         let mut sigterm = signal(SignalKind::terminate()).unwrap();
         sigterm.recv().await;
     }

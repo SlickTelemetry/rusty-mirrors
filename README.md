@@ -23,6 +23,16 @@ The websocket server will be running on `ws://0.0.0.0:9000`.
 
 You can use tooling like insomnia or postman to connect to the websocket server and receive the live timings.
 
+## Contribute
+
+### Install tooling
+
+```sh
+rustup component add clippy
+cargo install cocogitto
+cog install-hook commit-msg
+```
+
 ---
 
 TL;DR

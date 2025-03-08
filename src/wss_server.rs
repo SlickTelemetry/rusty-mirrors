@@ -1,7 +1,7 @@
 use crate::config;
 use async_tungstenite::tokio::accept_async;
-use async_tungstenite::tungstenite::protocol::Message;
 use async_tungstenite::tungstenite::Utf8Bytes;
+use async_tungstenite::tungstenite::protocol::Message;
 use futures_util::{SinkExt, StreamExt};
 use std::env;
 use std::net::SocketAddr;
