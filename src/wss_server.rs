@@ -1,18 +1,22 @@
-use std::env;
+use crate::config;
 use async_tungstenite::tokio::accept_async;
 use async_tungstenite::tungstenite::protocol::Message;
 use async_tungstenite::tungstenite::Utf8Bytes;
 use futures_util::{SinkExt, StreamExt};
+use std::env;
 use std::net::SocketAddr;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast;
 
 /// Runs the WebSocket server.
+/// Broadcasts messages to all connected WebSocket clients.
+/// Closes the server when the shutdown signal is received.
+/// TODO: add tls support.
 pub async fn run_wss_server(
     broadcast_tx: broadcast::Sender<String>,
     mut shutdown_rx: broadcast::Receiver<()>,
 ) -> tokio::io::Result<()> {
-    let addr = env::var("WSS_SERVER_ADDR").unwrap_or_else(|_| "127.0.0.1:9000".to_string());
+    let addr = env::var("WSS_SERVER_ADDR").unwrap_or_else(|_| config::WSS_SERVER_ADDR.to_string());
     let listener = TcpListener::bind(&addr).await?;
     println!("WSS server listening on: {}", addr);
 

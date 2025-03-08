@@ -16,7 +16,7 @@ You can use tooling like insomnia or postman to connect to the websocket server 
 
 ```sh
 docker build -t rusty-mirrors .
-docker run -p 9000:9000 rusty-mirrors
+docker run -d --name rusty-mirrors -p 9000:9000 rusty-mirrors
 ```
 
 The websocket server will be running on `ws://0.0.0.0:9000`.
