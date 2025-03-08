@@ -89,12 +89,12 @@ pub async fn connect_wss(
 /// Closes the connection on timeout or SIGINT.
 pub async fn supervise_stream<
     W: SinkExt<Message> + Unpin,
-    R: StreamExt<Item = Result<Message, async_tungstenite::tungstenite::Error>> + Unpin,
+    R: StreamExt<Item = Result<Message, Error>> + Unpin,
 >(
     write: &mut W,
     mut read: R,
-    bcast_tx: tokio::sync::broadcast::Sender<String>,
-    shutdown_tx: tokio::sync::broadcast::Sender<()>,
+    bcast_tx: broadcast::Sender<String>,
+    shutdown_tx: broadcast::Sender<()>,
 ) {
     let mut global_timeout: Option<Pin<Box<Sleep>>> = None;
     loop {

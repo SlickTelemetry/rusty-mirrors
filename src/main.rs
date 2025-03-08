@@ -1,4 +1,3 @@
-// rust
 mod config;
 mod live_timings;
 mod wss_server;
