@@ -7,8 +7,16 @@ generate_mono_repository_package_tags = true
 branch_whitelist = []
 skip_ci = "[skip ci]"
 skip_untracked = false
-pre_bump_hooks = []
-post_bump_hooks = []
+pre_bump_hooks = [
+  "cargo build --release",          # verify the project builds
+  "cargo set-version {{version}}",  # bump version in Cargo.toml
+  "cargo check --release",
+  "git add :/Cargo.lock",           # stage version bump in Cargo.lock
+]
+post_bump_hooks = [
+  "git push",
+  "git push {{version}}",
+]
 pre_package_bump_hooks = []
 post_package_bump_hooks = []
 
