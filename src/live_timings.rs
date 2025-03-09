@@ -98,13 +98,20 @@ pub async fn supervise_stream<
         tokio::select! {
             maybe_msg = read.next() => {
                 match maybe_msg {
-                    Some(Ok(msg)) => {
-                        if let Message::Text(ref text) = msg {
-                            let _ = bcast_tx.send(text.to_string());
-                            println!("Received: {}", text);
-                        } else {
-                            println!("Received non-text message: {:?}", msg);
+                    Some(Ok(Message::Text(ref text))) => {
+                        // Check if the text contains a disconnect command from the server.
+                        if text.contains("disconnect") || text.contains("terminate") {
+                            println!("Received disconnect command from F1 server.");
+                            gracefully_close(write, "Server requested disconnect.", &shutdown_tx).await;
+                            break;
                         }
+                        let _ = bcast_tx.send(text.to_string());
+                        println!("Received: {}", text);
+                    },
+                    Some(Ok(Message::Close(frame))) => {
+                        println!("Received close message from F1 server: {:?}", frame);
+                        gracefully_close(write, "Server closed the connection.", &shutdown_tx).await;
+                        break;
                     },
                     Some(Err(e)) => {
                         println!("Error reading from WebSocket: {}", e);
@@ -113,6 +120,10 @@ pub async fn supervise_stream<
                     None => {
                         println!("Stream ended");
                         break;
+                    },
+                    // Handle other message types if necessary.
+                    Some(Ok(msg)) => {
+                        println!("Received non-text/non-close message: {:?}", msg);
                     },
                 }
             },
