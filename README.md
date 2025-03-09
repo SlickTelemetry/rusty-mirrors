@@ -5,6 +5,7 @@ Simple tool for streaming Formula 1 live timings in rust.
 ## Usage
 
 ```sh
+export RUST_LOG=debug # set RUST_LOG=debug for windows
 cargo run
 ```
 
@@ -16,7 +17,7 @@ You can use tooling like insomnia or postman to connect to the websocket server 
 
 ```sh
 docker build -t rusty-mirrors .
-docker run -d --name rusty-mirrors -p 9000:9000 rusty-mirrors
+docker run -d --name rusty-mirrors -p 9000:9000 -e RUST_LOG=debug rusty-mirrors
 ```
 
 The websocket server will be running on `ws://0.0.0.0:9000`.

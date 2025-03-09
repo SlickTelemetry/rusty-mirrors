@@ -12,7 +12,7 @@ use crate::config;
 /// Returns the connection token and set cookies.
 /// Returns an error if the negotiation fails.
 pub async fn negotiate() -> Result<(String, Vec<String>), Box<dyn std::error::Error>> {
-    println!("Negotiating...");
+    log::debug!("Negotiating with F1 server...");
 
     let hub = encode(stringify!([{"name": "Streaming"}]));
     let url = format!(
@@ -31,7 +31,7 @@ pub async fn negotiate() -> Result<(String, Vec<String>), Box<dyn std::error::Er
         .iter()
         .map(|val| val.to_str().unwrap().to_string())
         .collect();
-    println!("Negotiated");
+    log::debug!("Negotiated connection token: {}!", connection_token);
     Ok((connection_token, set_cookies))
 }
 
@@ -45,7 +45,7 @@ pub async fn connect_wss(
     impl SinkExt<Message> + Unpin,
     impl StreamExt<Item = Result<Message, Error>> + Unpin,
 ) {
-    println!("Connecting...");
+    log::debug!("Connecting to F1 server...");
     let hub = encode(stringify!([{"name": "Streaming"}]));
     let url = format!(
         "wss://livetiming.formula1.com/signalr/connect?clientProtocol=1.5&transport=webSockets&connectionToken={}&connectionData={}",
@@ -65,7 +65,7 @@ pub async fn connect_wss(
         .insert("Cookie", cookie.parse().unwrap());
 
     let (ws_stream, _response) = connect_async(request).await.expect("Failed to connect");
-    println!("Connected");
+    log::debug!("Connected to F1 server!");
 
     let (mut write, read) = ws_stream.split();
     let message = serde_json::json!({
@@ -101,29 +101,29 @@ pub async fn supervise_stream<
                     Some(Ok(Message::Text(ref text))) => {
                         // Check if the text contains a disconnect command from the server.
                         if text.contains("disconnect") || text.contains("terminate") {
-                            println!("Received disconnect command from F1 server.");
+                            log::info!("Received disconnect command from F1 server.");
                             gracefully_close(write, "Server requested disconnect.", &shutdown_tx).await;
                             break;
                         }
                         let _ = bcast_tx.send(text.to_string());
-                        println!("Received: {}", text);
+                        log::debug!("Received: {}", text);
                     },
                     Some(Ok(Message::Close(frame))) => {
-                        println!("Received close message from F1 server: {:?}", frame);
+                        log::info!("Received close message from F1 server: {:?}", frame);
                         gracefully_close(write, "Server closed the connection.", &shutdown_tx).await;
                         break;
                     },
                     Some(Err(e)) => {
-                        println!("Error reading from WebSocket: {}", e);
+                        log::error!("Error reading from WebSocket: {}", e);
                         break;
                     },
                     None => {
-                        println!("Stream ended");
+                       log::info!("Stream ended");
                         break;
                     },
                     // Handle other message types if necessary.
                     Some(Ok(msg)) => {
-                        println!("Received non-text/non-close message: {:?}", msg);
+                        log::warn!("Received non-text/non-close message: {:?}", msg);
                     },
                 }
             },
@@ -145,7 +145,7 @@ pub async fn gracefully_close<W>(write: &mut W, reason: &str, shutdown_tx: &broa
 where
     W: SinkExt<Message> + Unpin,
 {
-    println!("{}", reason);
+    log::info!("Closing reason: {}", reason);
     let _ = write.send(Message::Close(None)).await;
     let _ = shutdown_tx.send(());
 }

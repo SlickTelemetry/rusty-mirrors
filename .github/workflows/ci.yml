@@ -51,9 +51,6 @@ jobs:
           git-user: 'borolepratik'
           git-user-email: 'borolepratik@gmail.com'
 
-      - name: Print version
-        run: "echo 'new version: ${{ steps.release.outputs.version }}'"
-
       - name: Generate Changelog
         run: cog changelog --at ${{ steps.release.outputs.version }} -t full_hash > GITHUB_CHANGELOG.md
 

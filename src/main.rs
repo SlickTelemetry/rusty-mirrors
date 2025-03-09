@@ -2,9 +2,12 @@ mod config;
 mod live_timings;
 mod wss_server;
 
+use env_logger;
 use tokio::sync::broadcast;
 
 fn main() {
+    env_logger::init();
+
     let runtime = tokio::runtime::Runtime::new().unwrap();
 
     // Create a broadcast channel for WSS clients.
