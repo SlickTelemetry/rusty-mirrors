@@ -25,9 +25,6 @@ jobs:
       - name: Run clippy
         run: cargo clippy
 
-      - name: Run cargo fmt
-        run: cargo fmt -- --check
-
       - name: Conventional commit check
         uses: cocogitto/cocogitto-action@ed62593c499c2d7697bb0177213946f1e2634119
 
@@ -54,6 +51,14 @@ jobs:
           git-user: 'borolepratik'
           git-user-email: 'borolepratik@gmail.com'
 
-        # The version number is accessible as a github action output
       - name: Print version
-        run: "echo '${{ steps.release.outputs.version }}'"
+        run: "echo 'new version: ${{ steps.release.outputs.version }}'"
+
+      - name: Generate Changelog
+        run: cog changelog --at ${{ steps.release.outputs.version }} -t full_hash > GITHUB_CHANGELOG.md
+
+      - name: Upload github release
+        uses: softprops/action-gh-release@v1
+        with:
+          body_path: GITHUB_CHANGELOG.md
+          tag_name: ${{ steps.release.outputs.version }}

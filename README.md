@@ -58,18 +58,19 @@ Details
 
 `src/wss_server.rs`
 
-- Implements the WebSocket server using `async_tungstenite` to accept incoming TCP connections and
-  upgrade them to WebSocket connections.
+- Implements the WebSocket server using `async_tungstenite` to accept incoming TCP connections and upgrade them to
+  WebSocket connections.
 - Listens for two types of events inside an asynchronous loop:
     - Incoming new client connections from a TCP listener bound to an address (default is `127.0.0.1:9000`;
       `0.0.0.0:9000` for docker).
-    - A shutdown signal from a broadcast channel, upon which it stops accepting new connections and closes. • For each
+    - A shutdown signal from a broadcast channel, upon which it stops accepting new connections and closes. For each
       connection, the server spawns a separate task (using `tokio::spawn`), which uses the `handle_connection` function
       to manage:
         - Sending broadcast messages (wrapped as text) to the connected client.
-        - Receiving messages from the client (such as a close frame) to determine when to end the connection. The split
-          between writer and reader streams ensures non-blocking behavior for both sending and receiving messages
-          concurrently.
+        - Receiving messages from the client (such as a close frame) to determine when to end the connection.
+        - Implementing a per-client local timeout: each client connection maintains its own timeout for empty messages
+          that is started and canceled based on the received message content. This ensures non-blocking behavior for
+          both sending and receiving messages concurrently.
 
 `src/live_timings.rs`
 
@@ -78,6 +79,6 @@ Details
   cookies from the server’s response headers. This token is essential for the subsequent WebSocket connection.
 - `connect_wss`: Uses the connection token and cookies to establish a WebSocket connection to the F1 live timing server.
   The connection URL is constructed with query parameters that include the token and encoded connection data.
-- `supervise_stream` (implied by its usage in `main.rs`): Manages the live stream by reading incoming messages
-  from the F1 WebSocket connection, processing them as needed, and broadcasting these messages via the broadcast
-  channel. This function ensures that any live data received is pushed to all connected WebSocket clients.  
+- `supervise_stream`: Manages the live stream by reading incoming messages from the F1 WebSocket connection, processing
+  them as needed, and broadcasting these messages via the broadcast channel. The global timeout mechanism has been
+  removed, so this function relies solely on system signals (such as SIGINT) for shutting down the connection.

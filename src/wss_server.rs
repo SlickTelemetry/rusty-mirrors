@@ -1,10 +1,12 @@
 use crate::config;
 use async_tungstenite::tokio::accept_async;
-use async_tungstenite::tungstenite::Utf8Bytes;
 use async_tungstenite::tungstenite::protocol::Message;
+use async_tungstenite::tungstenite::Utf8Bytes;
 use futures_util::{SinkExt, StreamExt};
 use std::env;
 use std::net::SocketAddr;
+use std::pin::Pin;
+use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast;
 
@@ -51,18 +53,49 @@ async fn handle_connection(
     let ws_stream = accept_async(stream).await?;
     println!("New WebSocket connection: {}", addr);
 
-    // Split into writer and reader.
     let (mut ws_writer, mut ws_reader) = ws_stream.split();
     let mut rx = broadcast_tx.subscribe();
 
+    // Local timer for empty messages
+    let mut local_timeout: Option<Pin<Box<tokio::time::Sleep>>> = None;
+
     loop {
         tokio::select! {
-            // Listen for broadcast messages to send.
-            msg = rx.recv() => {
-                let message = msg?;
-                ws_writer.send(Message::Text(Utf8Bytes::from(message))).await?;
+            // Listen for broadcast messages.
+            result = rx.recv() => {
+                let message = result?;
+                if message.trim() == "{}" {
+                    // Start timeout if not already started.
+                    if local_timeout.is_none() {
+                        println!("Client {}: received empty message, starting local timeout.", addr);
+                        local_timeout = Some(Box::pin(tokio::time::sleep(Duration::from_secs(config::STREAM_TIMEOUT))));
+                    } else {
+                        println!("Client {}: received empty message (timeout already running).", addr);
+                    }
+                    // Forward the empty message if desired.
+                    ws_writer.send(Message::Text(Utf8Bytes::from(message.clone()))).await?;
+                } else {
+                    // Cancel the timeout if active.
+                    if local_timeout.is_some() {
+                        println!("Client {}: received non-empty message, canceling timeout.", addr);
+                        local_timeout = None;
+                    }
+                    ws_writer.send(Message::Text(Utf8Bytes::from(message.clone()))).await?;
+                }
             },
-            // Listen for a close or any message from the client.
+            // Handle local timeout expiration.
+            _ = async {
+                if let Some(ref mut timer) = local_timeout {
+                    timer.as_mut().await;
+                } else {
+                    futures::future::pending::<()>().await;
+                }
+            } => {
+                println!("Client {}: local timeout expired, disconnecting due to continuous empty messages.", addr);
+                ws_writer.send(Message::Close(None)).await?;
+                break;
+            },
+            // Listen for messages coming from the client.
             client_msg = ws_reader.next() => {
                 match client_msg {
                     Some(Ok(Message::Close(_))) => {
@@ -70,7 +103,7 @@ async fn handle_connection(
                         break;
                     },
                     Some(Ok(_)) => {
-                        // Optionally log or ignore other client messages.
+                        // Handle or ignore other client messages here.
                     },
                     Some(Err(e)) => {
                         println!("Error reading from client {}: {}", addr, e);

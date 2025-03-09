@@ -3,9 +3,7 @@ use async_tungstenite::tungstenite::client::IntoClientRequest;
 use async_tungstenite::tungstenite::{Error, Message, Utf8Bytes};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
-use std::pin::Pin;
 use tokio::sync::broadcast;
-use tokio::time::{Duration, Sleep, sleep};
 use urlencoding::encode;
 
 use crate::config;
@@ -96,7 +94,6 @@ pub async fn supervise_stream<
     bcast_tx: broadcast::Sender<String>,
     shutdown_tx: broadcast::Sender<()>,
 ) {
-    let mut global_timeout: Option<Pin<Box<Sleep>>> = None;
     loop {
         tokio::select! {
             maybe_msg = read.next() => {
@@ -104,20 +101,9 @@ pub async fn supervise_stream<
                     Some(Ok(msg)) => {
                         if let Message::Text(ref text) = msg {
                             let _ = bcast_tx.send(text.to_string());
-                            if text.trim() == "{}" {
-                                if global_timeout.is_none() {
-                                    println!("Received empty message, starting global timeout.");
-                                    global_timeout = Some(Box::pin(sleep(Duration::from_secs(config::STREAM_TIMEOUT))));
-                                } else {
-                                    println!("Received empty message (global timer running).");
-                                }
-                            } else {
-                                println!("Received: {}", text);
-                                global_timeout = None;
-                            }
+                            println!("Received: {}", text);
                         } else {
                             println!("Received non-text message: {:?}", msg);
-                            global_timeout = None;
                         }
                     },
                     Some(Err(e)) => {
@@ -129,17 +115,6 @@ pub async fn supervise_stream<
                         break;
                     },
                 }
-            },
-            _ = async {
-                if let Some(timeout) = &mut global_timeout {
-                    timeout.as_mut().await;
-                } else {
-                    std::future::pending::<()>().await;
-                }
-            } => {
-                println!("No data for {} seconds, closing connection.", config::STREAM_TIMEOUT);
-                gracefully_close(write, "Timeout reached, closing connection.", &shutdown_tx).await;
-                break;
             },
             _ = tokio::signal::ctrl_c() => {
                 gracefully_close(write, "Received SIGINT, closing connection.", &shutdown_tx).await;
@@ -169,7 +144,7 @@ where
 pub async fn termination_signal() {
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{SignalKind, signal};
+        use tokio::signal::unix::{signal, SignalKind};
         let mut sigterm = signal(SignalKind::terminate()).unwrap();
         sigterm.recv().await;
     }
