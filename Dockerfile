@@ -29,7 +29,7 @@ COPY --from=builder /usr/src/app/target/release/rusty-mirrors ./
 EXPOSE 9000
 
 # Set the environment variable for the WebSocket server address
-ENV WSS_SERVER_ADDR=0.0.0.0:9000
+ENV WS_SERVER_ADDR=0.0.0.0:9000
 
 # Set the command to run the application
 CMD ["./rusty-mirrors"]

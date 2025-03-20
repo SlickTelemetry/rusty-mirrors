@@ -39,7 +39,7 @@ cog install-hook commit-msg
 TL;DR
 
 - The project establishes a link between an external live timing service and a local WebSocket server.
-- The external connection is negotiated and maintained via `live_timings.rs`, while `wss_server.rs` broadcasts the
+- The external connection is negotiated and maintained via `live_timings.rs`, while `ws_server.rs` broadcasts the
   received data to any local clients that connect.
 - The overall flow is orchestrated in the `main.rs` file, which sets up the asynchronous environment, channels for
   inter-module communication, and the shutdown mechanism for graceful termination.
@@ -51,13 +51,13 @@ Details
 - Initializes a Tokio runtime for asynchronous execution.
 - Creates a broadcast channel that is used to forward live timing messages to all connected WebSocket clients.
 - Sets up another broadcast channel to signal when the WebSocket server should shut down.
-- Spawns the WebSocket server as an asynchronous task using the `run_wss_server` function from the WebSocket server
+- Spawns the WebSocket server as an asynchronous task using the `run_ws_server` function from the WebSocket server
   module.
 - In the main asynchronous block, negotiates a connection with the F1 live timing server to obtain the necessary
   connection token and cookies, then establishes a WebSocket connection to the F1 server.
 - Hands off the live stream data to `supervise_stream` which manages the processing and broadcasting of messages.
 
-`src/wss_server.rs`
+`src/ws_server.rs`
 
 - Implements the WebSocket server using `async_tungstenite` to accept incoming TCP connections and upgrade them to
   WebSocket connections.
@@ -78,7 +78,7 @@ Details
 - Handles the communication with the Formula 1 live timing server.
 - `negotiate`: Makes an HTTP GET request to negotiate a connection. It retrieves a connection token and the necessary
   cookies from the server’s response headers. This token is essential for the subsequent WebSocket connection.
-- `connect_wss`: Uses the connection token and cookies to establish a WebSocket connection to the F1 live timing server.
+- `connect_f1_livetimings`: Uses the connection token and cookies to establish a WebSocket connection to the F1 live timing server.
   The connection URL is constructed with query parameters that include the token and encoded connection data.
 - `supervise_stream`: Manages the live stream by reading incoming messages from the F1 WebSocket connection, processing
   them as needed, and broadcasting these messages via the broadcast channel. The global timeout mechanism has been

@@ -13,14 +13,13 @@ use tokio::sync::broadcast;
 /// Runs the WebSocket server.
 /// Broadcasts messages to all connected WebSocket clients.
 /// Closes the server when the shutdown signal is received.
-/// TODO: add tls support.
-pub async fn run_wss_server(
+pub async fn run_ws_server(
     broadcast_tx: broadcast::Sender<String>,
     mut shutdown_rx: broadcast::Receiver<()>,
 ) -> tokio::io::Result<()> {
-    let addr = env::var("WSS_SERVER_ADDR").unwrap_or_else(|_| config::WSS_SERVER_ADDR.to_string());
+    let addr = env::var("WS_SERVER_ADDR").unwrap_or_else(|_| config::WS_SERVER_ADDR.to_string());
     let listener = TcpListener::bind(&addr).await?;
-    log::info!("WSS server listening on: {}", addr);
+    log::info!("WS server listening on: {}", addr);
 
     loop {
         tokio::select! {
@@ -33,7 +32,7 @@ pub async fn run_wss_server(
                 });
             },
             _ = shutdown_rx.recv() => {
-                log::info!("Shutdown signal received. Closing WSS server.");
+                log::info!("Shutdown signal received. Closing WS server.");
                 break;
             }
         }

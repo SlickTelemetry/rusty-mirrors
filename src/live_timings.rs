@@ -11,7 +11,8 @@ use crate::config;
 /// Negotiates with the F1 Live Timing server.
 /// Returns the connection token and set cookies.
 /// Returns an error if the negotiation fails.
-pub async fn negotiate() -> Result<(String, Vec<String>), Box<dyn std::error::Error>> {
+pub async fn negotiate_f1_livetimings() -> Result<(String, Vec<String>), Box<dyn std::error::Error>>
+{
     log::debug!("Negotiating with F1 server...");
 
     let hub = encode(stringify!([{"name": "Streaming"}]));
@@ -38,7 +39,7 @@ pub async fn negotiate() -> Result<(String, Vec<String>), Box<dyn std::error::Er
 /// Connects to the F1 Live Timing server using WebSocket.
 /// Returns the write and read halves of the WebSocket stream.
 /// Returns an error if the connection fails.
-pub async fn connect_wss(
+pub async fn connect_f1_livetimings(
     connection_token: &str,
     set_cookies: &[String],
 ) -> (
@@ -83,7 +84,7 @@ pub async fn connect_wss(
 }
 
 /// Supervises the WebSocket stream.
-/// Broadcasts messages to the WSS clients.
+/// Broadcasts messages to the WS clients.
 /// Closes the connection on timeout or SIGINT.
 pub async fn supervise_stream<
     W: SinkExt<Message> + Unpin,
