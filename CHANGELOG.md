@@ -2,6 +2,21 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## 0.2.0 - 2025-03-23
+#### Continuous Integration
+- build for linux - (9048e47) - Pratik Borole
+#### Documentation
+- add cloud server info - (1d45331) - Pratik Borole
+#### Features
+- add retry mechanism - (3c51348) - Pratik Borole
+#### Miscellaneous Chores
+- MIR-7 use logging lib - (000252d) - Pratik Borole
+- MIR-8 handle shutdown from f1 livetimings - (d49c7fb) - Pratik Borole
+#### Refactoring
+- use ws instead of wss wording - (212f10a) - Pratik Borole
+
+- - -
+
 ## 0.1.0 - 2025-03-09
 #### Documentation
 - elaborate project details in readme - (f0fee28) - Pratik Borole
