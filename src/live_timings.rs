@@ -3,7 +3,9 @@ use async_tungstenite::tungstenite::client::IntoClientRequest;
 use async_tungstenite::tungstenite::{Error, Message, Utf8Bytes};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
+use std::time::Duration;
 use tokio::sync::broadcast;
+use tokio::time::sleep;
 use urlencoding::encode;
 
 use crate::config;
@@ -36,37 +38,61 @@ pub async fn negotiate_f1_livetimings() -> Result<(String, Vec<String>), Box<dyn
     Ok((connection_token, set_cookies))
 }
 
-/// Connects to the F1 Live Timing server using WebSocket.
-/// Returns the write and read halves of the WebSocket stream.
-/// Returns an error if the connection fails.
-pub async fn connect_f1_livetimings(
+/// Attempts to establish a WebSocket connection with a basic retry mechanism.
+pub async fn connect_with_retry(
     connection_token: &str,
     set_cookies: &[String],
-) -> (
-    impl SinkExt<Message> + Unpin,
-    impl StreamExt<Item = Result<Message, Error>> + Unpin,
-) {
-    log::debug!("Connecting to F1 server...");
+) -> Result<
+    (
+        impl SinkExt<Message> + Unpin,
+        impl StreamExt<Item = Result<Message, Error>> + Unpin,
+    ),
+    Box<dyn std::error::Error>,
+> {
+    for attempt in 1..=config::MAX_RECONNECT_ATTEMPTS {
+        match try_connect(connection_token, set_cookies).await {
+            Ok(ws_parts) => return Ok(ws_parts),
+            Err(e) => {
+                log::error!("WebSocket connection attempt {} failed: {}", attempt, e);
+                if attempt < config::MAX_RECONNECT_ATTEMPTS {
+                    sleep(Duration::from_secs(5)).await;
+                }
+            }
+        }
+    }
+    Err("Exceeded maximum retry attempts".into())
+}
+
+/// Tries to establish a WebSocket connection.
+/// Returns the write and read parts of the stream.
+/// Returns an error if the connection fails.
+async fn try_connect(
+    connection_token: &str,
+    set_cookies: &[String],
+) -> Result<
+    (
+        impl SinkExt<Message> + Unpin,
+        impl StreamExt<Item = Result<Message, Error>> + Unpin,
+    ),
+    Box<dyn std::error::Error>,
+> {
     let hub = encode(stringify!([{"name": "Streaming"}]));
     let url = format!(
         "wss://livetiming.formula1.com/signalr/connect?clientProtocol=1.5&transport=webSockets&connectionToken={}&connectionData={}",
         encode(connection_token),
         hub
     );
-    let mut request = url.into_client_request().expect("Invalid WebSocket URL");
+    let mut request = url.into_client_request()?;
     request
         .headers_mut()
-        .insert("User-Agent", "BestHTTP".parse().unwrap());
+        .insert("User-Agent", "BestHTTP".parse()?);
     request
         .headers_mut()
-        .insert("Accept-Encoding", "gzip,identity".parse().unwrap());
+        .insert("Accept-Encoding", "gzip,identity".parse()?);
     let cookie = set_cookies.join("; ");
-    request
-        .headers_mut()
-        .insert("Cookie", cookie.parse().unwrap());
-
-    let (ws_stream, _response) = connect_async(request).await.expect("Failed to connect");
-    log::debug!("Connected to F1 server!");
+    request.headers_mut().insert("Cookie", cookie.parse()?);
+    let (ws_stream, _) = connect_async(request).await?;
+    log::debug!("Connected on retry attempt.");
 
     let (mut write, read) = ws_stream.split();
     let message = serde_json::json!({
@@ -77,10 +103,8 @@ pub async fn connect_f1_livetimings(
     });
     write
         .send(Message::Text(Utf8Bytes::from(message.to_string())))
-        .await
-        .expect("Failed to send message");
-
-    (write, read)
+        .await?;
+    Ok((write, read))
 }
 
 /// Supervises the WebSocket stream.
@@ -119,7 +143,7 @@ pub async fn supervise_stream<
                         break;
                     },
                     None => {
-                       log::info!("Stream ended");
+                        log::info!("Stream ended");
                         break;
                     },
                     // Handle other message types if necessary.
