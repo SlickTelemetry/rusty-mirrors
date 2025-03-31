@@ -2,7 +2,6 @@ mod config;
 mod live_timings;
 mod ws_server;
 
-use env_logger;
 use tokio::sync::broadcast;
 
 fn main() {

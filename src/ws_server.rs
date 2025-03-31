@@ -1,5 +1,6 @@
 use crate::config;
-use async_tungstenite::tokio::accept_async;
+use async_tungstenite::tokio::accept_hdr_async;
+use async_tungstenite::tungstenite::handshake::server::{Request, Response};
 use async_tungstenite::tungstenite::protocol::Message;
 use async_tungstenite::tungstenite::Utf8Bytes;
 use futures_util::StreamExt;
@@ -49,7 +50,24 @@ async fn handle_connection(
     addr: SocketAddr,
     broadcast_tx: broadcast::Sender<String>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let ws_stream = accept_async(stream).await?;
+    let expected_header = env::var("CUSTOM_HEADER").unwrap_or_default();
+    let ws_stream = accept_hdr_async(stream, |req: &Request, res: Response| {
+        // Check for a custom header and compare the value against the env var.
+        if let Some(header_val) = req.headers().get("X-Custom-Header") {
+            if let Ok(header_str) = header_val.to_str() {
+                if header_str == expected_header {
+                    log::debug!("Client {} sent the expected custom header.", addr);
+                    return Ok(res);
+                }
+            }
+        }
+        log::warn!(
+            "Client {} did not send the required custom header or its value did not match.",
+            addr
+        );
+        Err(res.map(|_| Some(String::from("Missing or incorrect custom header"))))
+    })
+    .await?;
     log::debug!("New WebSocket connection: {}", addr);
 
     let (mut ws_writer, mut ws_reader) = ws_stream.split();
