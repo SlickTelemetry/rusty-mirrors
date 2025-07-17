@@ -2,7 +2,7 @@ use crate::config;
 use async_tungstenite::tokio::accept_async;
 use async_tungstenite::tungstenite::protocol::Message;
 use async_tungstenite::tungstenite::Utf8Bytes;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use std::env;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -52,7 +52,7 @@ async fn handle_connection(
     let ws_stream = accept_async(stream).await?;
     log::debug!("New WebSocket connection: {}", addr);
 
-    let (mut ws_writer, mut ws_reader) = ws_stream.split();
+    let (ws_writer, mut ws_reader) = ws_stream.split();
     let mut rx = broadcast_tx.subscribe();
 
     // Local timer for empty messages
