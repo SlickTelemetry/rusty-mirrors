@@ -52,7 +52,7 @@ async fn handle_connection(
     let ws_stream = accept_async(stream).await?;
     log::debug!("New WebSocket connection: {}", addr);
 
-    let (ws_writer, mut ws_reader) = ws_stream.split();
+    let (mut ws_writer, mut ws_reader) = ws_stream.split();
     let mut rx = broadcast_tx.subscribe();
 
     // Local timer for empty messages

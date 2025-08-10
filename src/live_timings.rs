@@ -94,7 +94,7 @@ async fn try_connect(
     let (ws_stream, _) = connect_async(request).await?;
     log::debug!("Connected on retry attempt.");
 
-    let (write, read) = ws_stream.split();
+    let (mut write, read) = ws_stream.split();
     let message = serde_json::json!({
         "H": "Streaming",
         "M": "Subscribe",
