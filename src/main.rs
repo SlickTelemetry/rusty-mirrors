@@ -1,8 +1,8 @@
+mod auth_server;
 mod config;
 mod live_timings;
 mod ws_server;
 
-use env_logger;
 use tokio::sync::broadcast;
 
 fn main() {
@@ -22,10 +22,30 @@ fn main() {
     ));
 
     runtime.block_on(async {
-        let (connection_token, set_cookies) =
-            live_timings::negotiate_f1_livetimings().await.unwrap();
+        // Get authentication token (loads from file if available and valid, or runs auth server)
+        let subscription_token = match auth_server::get_auth_token().await {
+            Ok(token) => {
+                log::info!("Authentication token obtained successfully!");
+                token
+            }
+            Err(e) => {
+                log::error!("Failed to get authentication token: {}", e);
+                panic!("Failed to authenticate: {}", e);
+            }
+        };
+
+        // Get AWSALBCORS cookie needed for connection
+        let awsalb_cors = match live_timings::get_awsalb_cors_cookie().await {
+            Ok(cookie) => cookie,
+            Err(e) => {
+                log::error!("Failed to get AWSALBCORS cookie: {}", e);
+                panic!("Failed to get AWSALBCORS cookie: {}", e);
+            }
+        };
+
+        // Connect directly to SignalR Core WebSocket (negotiation happens during handshake)
         let Ok((mut write, read)) =
-            live_timings::connect_with_retry(&connection_token, &set_cookies).await
+            live_timings::connect_with_retry(&awsalb_cors, &subscription_token).await
         else {
             panic!("Failed to connect to WebSocket");
         };
