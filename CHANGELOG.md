@@ -2,6 +2,29 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## 0.3.0 - 2025-12-01
+#### Features
+- MIR-12 f1tv auth and migration to signalrcore - (559fd11) - Pratik Borole
+#### Miscellaneous Chores
+- **(deps)** update dependencies - (e1525be) - Pratik Borole
+- **(deps)** update dependencies - (e754bcd) - Pratik Borole
+- **(deps)** update dependencies - (9aeaa0f) - Pratik Borole
+- **(deps)** update dependencies - (8e1dbbe) - Pratik Borole
+- **(deps)** update dependencies - (dc86c47) - Pratik Borole
+- **(deps)** update dependencies - (be4c94e) - Pratik Borole
+- **(deps)** update dependencies - (2cb9294) - Pratik Borole
+- **(deps)** update dependencies - (7d63369) - Pratik Borole
+- **(deps)** update dependencies - (77cdcf1) - Pratik Borole
+- **(deps)** update dependencies - (f78d08e) - Pratik Borole
+- **(deps)** update dependencies - (17c36e5) - Pratik Borole
+- **(deps)** update dependencies - (5f20071) - Pratik Borole
+- **(deps)** update dependencies - (606fe05) - Pratik Borole
+- **(live-timings)** subscribe to more topics - (0041286) - Pratik Borole
+#### Refactoring
+- cleanup unused code - (0c523cb) - Pratik Borole
+
+- - -
+
 ## 0.2.0 - 2025-03-23
 #### Continuous Integration
 - build for linux - (9048e47) - Pratik Borole
