@@ -28,7 +28,7 @@ This tool requires an active F1TV Access/Pro/Premium subscription and authentica
 **Token Storage:**
 
 The authentication token is automatically stored in:
-- **macOS**: `~/Library/Application Support/com.slick-telemetry.rusty-mirrors/f1auth.json`
+- **macOS**: `~/Library/Application Support/com.slicktelemetry.rusty-mirrors/f1auth.json`
 - **Linux**: `~/.local/share/rusty-mirrors/f1auth.json`
 - **Windows**: `%APPDATA%\rusty-mirrors\f1auth.json`
 
@@ -74,7 +74,7 @@ You can use tooling like insomnia or postman to connect to the websocket server 
 ### Cloud server (linux)
 
 1. Grab the linux release artifact
-   from [Lint and Release](https://github.com/Slick-Telemetry/rusty-mirrors/actions/workflows/ci.yml) github action
+   from [Lint and Release](https://github.com/SlickTelemetry/rusty-mirrors/actions/workflows/ci.yml) github action
 2. Make it executable - `chmod +x rusty-mirrors`
 3. `tmux`
 4. `export RUST_LOG=info`

@@ -28,7 +28,7 @@ pub struct AuthResponse {
 
 /// Gets the path to the auth data file where the subscription token is stored.
 fn get_auth_data_file() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let project_dirs = ProjectDirs::from("com", "slick-telemetry", "rusty-mirrors")
+    let project_dirs = ProjectDirs::from("com", "slicktelemetry", "rusty-mirrors")
         .ok_or("Failed to get project directories")?;
     let data_dir = project_dirs.data_dir();
 
