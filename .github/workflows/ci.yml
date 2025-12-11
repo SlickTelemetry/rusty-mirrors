@@ -23,7 +23,7 @@ jobs:
         run: rustup component add clippy
 
       - name: Run clippy
-        run: cargo clippy
+        run: cargo clippy -- -D warnings
 
       - name: Conventional commit check
         uses: cocogitto/cocogitto-action@ed62593c499c2d7697bb0177213946f1e2634119

@@ -27,7 +27,7 @@ script = """#!/bin/sh
 set -e
 cog verify --file $1
 cog check
-cargo clippy
+cargo clippy -- -D warnings
 """
 
 [commit_types]
