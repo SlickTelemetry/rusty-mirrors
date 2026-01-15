@@ -52,8 +52,11 @@ If your stored token expires, the application will automatically prompt you to r
 ### Local
 
 ```sh
-export RUST_LOG=debug # set RUST_LOG=debug for windows
-cargo run
+RUST_LOG=debug cargo run # Linux/MacOS
+```
+
+```pwsh
+$env:RUST_LOG="debug"; cargo run # Windows
 ```
 
 The websocket server will be running on `ws://127.0.0.1:9000`.
