@@ -1,1 +1,23 @@
+# Ignore build artifacts
 target
+
+# Ignore test files
+tests
+
+# Ignore environment files
+.env
+
+# Ignore Docker-related files
+Dockerfile*
+.dockerignore
+
+# Ignore IDE files
+.idea
+.vscode
+
+# Ignore other files
+*.md
+.github
+.git
+.DS_Store
+Thumbs.db

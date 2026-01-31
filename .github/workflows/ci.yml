@@ -28,10 +28,20 @@ jobs:
       - name: Conventional commit check
         uses: cocogitto/cocogitto-action@ed62593c499c2d7697bb0177213946f1e2634119
 
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Run tests
+        run: cargo test --verbose
+
   release:
     if: ${{ github.event_name == 'push' }}
     name: Release
-    needs: lint
+    needs: [lint, test]
     runs-on: ubuntu-latest
 
     steps:

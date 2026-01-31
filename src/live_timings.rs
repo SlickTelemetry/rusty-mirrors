@@ -389,3 +389,52 @@ pub async fn termination_signal() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_disconnect() {
+        let msg = "some error with disconnect code";
+        match parse_f1_message(msg) {
+            F1Action::Disconnect(r) => assert!(r.contains(msg)),
+            _ => panic!("Expected Disconnect"),
+        }
+    }
+
+    #[test]
+    fn test_parse_feed() {
+        // Construct a generic feed message
+        // {"type":1, "target":"feed", "arguments": ["data1", "data2"]}
+        let feed_msg = serde_json::json!({
+            "type": 1,
+            "target": "feed",
+            "arguments": ["data1", "data2"]
+        });
+        let msg_str = feed_msg.to_string();
+
+        match parse_f1_message(&msg_str) {
+            F1Action::Feed(data) => {
+                assert_eq!(data.len(), 2);
+                assert_eq!(data[0], "\"data1\""); // serde_json::to_string ensures quotes for strings
+            }
+            _ => panic!("Expected Feed"),
+        }
+    }
+
+    #[test]
+    fn test_parse_ping() {
+        let ping_msg = serde_json::json!({"type": 6}).to_string();
+        assert_eq!(parse_f1_message(&ping_msg), F1Action::Ignore);
+    }
+
+    #[test]
+    fn test_parse_close() {
+        let close_msg = serde_json::json!({"type": 7}).to_string();
+        match parse_f1_message(&close_msg) {
+            F1Action::Close(_) => {}
+            _ => panic!("Expected Close"),
+        }
+    }
+}
