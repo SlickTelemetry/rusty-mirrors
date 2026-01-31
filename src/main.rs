@@ -1,7 +1,4 @@
-mod auth_server;
-mod config;
-mod live_timings;
-mod ws_server;
+use rusty_mirrors::{auth_server, config, live_timings, ws_server};
 
 use tokio::sync::broadcast;
 

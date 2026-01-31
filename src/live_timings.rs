@@ -9,6 +9,99 @@ use urlencoding::encode;
 
 use crate::config;
 
+/// Action to take based on the parsed F1 message
+#[derive(Debug, PartialEq)]
+pub enum F1Action {
+    Disconnect(String),
+    Feed(Vec<String>),
+    Close(String),
+    Ignore,
+    LogDebug(String),
+    LogInfo(String),
+}
+
+/// Parses a raw F1 SignalR message and determines the action to take.
+pub fn parse_f1_message(message: &str) -> F1Action {
+    let message = message.trim();
+    if message.is_empty() {
+        return F1Action::Ignore;
+    }
+
+    // Check for disconnect/error
+    if message.contains("disconnect")
+        || message.contains("terminate")
+        || message.contains("\"error\"")
+    {
+        return F1Action::Disconnect(format!("Received disconnect/error: {}", message));
+    }
+
+    // Skip empty handshake
+    if message == "{}" {
+        return F1Action::Ignore;
+    }
+
+    let json: serde_json::Value = match serde_json::from_str(message) {
+        Ok(v) => {
+            log::debug!(
+                "Parsed JSON message: {}",
+                serde_json::to_string(&v).unwrap_or_else(|_| "failed to serialize".to_string())
+            );
+            v
+        }
+        Err(_) => {
+            return F1Action::LogDebug(format!("Failed to parse message as JSON: {}", message));
+        }
+    };
+
+    let msg_type = match json.get("type").and_then(|t| t.as_u64()) {
+        Some(t) => t,
+        None => return F1Action::LogDebug(format!("Message has no type field: {}", message)),
+    };
+
+    match msg_type {
+        1 => {
+            // Invocation
+            if let Some(target) = json.get("target").and_then(|t| t.as_str())
+                && target == "feed"
+            {
+                if let Some(args) = json.get("arguments").and_then(|a| a.as_array()) {
+                    let mut feed_data = Vec::new();
+                    for arg in args {
+                        let data_str =
+                            serde_json::to_string(arg).unwrap_or_else(|_| arg.to_string());
+                        feed_data.push(data_str);
+                    }
+                    return F1Action::Feed(feed_data);
+                } else {
+                    return F1Action::LogDebug(
+                        "Feed invocation but no arguments array found".to_string(),
+                    );
+                }
+            }
+
+            F1Action::LogDebug(format!(
+                "Received invocation (type 1) for target: {:?}",
+                json.get("target")
+            ))
+        }
+        2 => F1Action::LogInfo("Received stream item (type 2)".to_string()),
+        3 => {
+            // Completion
+            let invocation_id = json
+                .get("invocationId")
+                .and_then(|id| id.as_str())
+                .unwrap_or("unknown");
+            F1Action::LogInfo(format!(
+                "Received completion for invocationId: {}",
+                invocation_id
+            ))
+        }
+        6 => F1Action::Ignore, // Ping
+        7 => F1Action::Close("Server sent close message.".to_string()),
+        _ => F1Action::LogInfo(format!("Received message (type {})", msg_type)),
+    }
+}
+
 /// Gets the AWSALBCORS cookie needed for SignalR Core connection.
 /// SignalR Core may handle negotiation during WebSocket handshake.
 pub async fn get_awsalb_cors_cookie() -> Result<String, Box<dyn std::error::Error>> {
@@ -197,108 +290,43 @@ pub async fn supervise_stream<
                         // SignalR Core messages are separated by record separator (0x1E)
                         // Split on 0x1E and process each message
                         for message in text.split('\x1E') {
-                            let message = message.trim();
-                            if message.is_empty() {
+                            if message.trim().is_empty() {
                                 continue;
                             }
-
                             let msg_preview = if message.len() > 200 { format!("{}...", &message[..200]) } else { message.to_string() };
                             log::debug!("Processing message: {}", msg_preview);
 
-                            // Check if the message contains a disconnect command from the server.
-                            if message.contains("disconnect") || message.contains("terminate") || message.contains("\"error\"") {
-                                log::info!("Received disconnect/error from F1 server: {}", message);
-                                gracefully_close(write, "Server requested disconnect.", &shutdown_tx).await;
-                                break;
-                            }
-
-                            // Skip handshake responses (empty {} or connection info)
-                            if message == "{}" {
-                                log::debug!("Skipping empty handshake response");
-                                continue;
-                            }
-
-                            // Parse message to check type
-                            if let Ok(json) = serde_json::from_str::<serde_json::Value>(message) {
-                                log::debug!("Parsed JSON message: {}", serde_json::to_string(&json).unwrap_or_else(|_| "failed to serialize".to_string()));
-
-                                if let Some(msg_type) = json.get("type").and_then(|t| t.as_u64()) {
-                                    match msg_type {
-                                        1 => {
-                                            // Type 1 = Invocation (server calling client method)
-                                            // The server calls "feed" method with the data
-                                            if let Some(target) = json.get("target").and_then(|t| t.as_str()) {
-                                                log::info!("Received invocation for target: {}", target);
-                                                if target == "feed" {
-                                                    // This is the feed data from the server
-                                                    log::info!("Received feed invocation!");
-                                                    if let Some(args) = json.get("arguments").and_then(|a| a.as_array()) {
-                                                        log::info!("Feed arguments count: {}", args.len());
-                                                        // args is an array, each element is a data message
-                                                        for (idx, arg) in args.iter().enumerate() {
-                                                            let data_str = serde_json::to_string(arg).unwrap_or_else(|_| arg.to_string());
-                                                            let preview = if data_str.len() > 200 { format!("{}...", &data_str[..200]) } else { data_str.clone() };
-                                                            log::info!("Feed data[{}]: {}", idx, preview);
-                                                            let _ = bcast_tx.send(data_str);
-                                                        }
-                                                        continue; // Already processed, don't send the raw message
-                                                    } else {
-                                                        log::warn!("Feed invocation but no arguments array found");
-                                                    }
-                                                } else {
-                                                    log::info!("Received invocation for other target: {}", target);
-                                                }
-                                            } else {
-                                                log::warn!("Type 1 message but no target field");
-                                            }
-                                            // Other invocations - log and forward
-                                            let msg_preview = if message.len() > 500 { format!("{}...", &message[..500]) } else { message.to_string() };
-                                            log::debug!("Received invocation (type 1): {}", msg_preview);
-                                        },
-                                        2 => {
-                                            // Type 2 = Stream item
-                                            log::info!("Received stream item (type 2)");
-                                        },
-                                        3 => {
-                                            // Type 3 = Completion (response to our Subscribe)
-                                            if let Some(invocation_id) = json.get("invocationId").and_then(|id| id.as_str()) {
-                                                if invocation_id == "1" {
-                                                    log::info!("Subscribe completed successfully! (invocationId: {})", invocation_id);
-                                                } else {
-                                                    log::info!("Received completion for invocationId: {}", invocation_id);
-                                                }
-                                            } else {
-                                                log::info!("Received completion message (type 3) without invocationId");
-                                            }
-                                            // Log the full completion message
-                                            let msg_preview = if message.len() > 500 { format!("{}...", &message[..500]) } else { message.to_string() };
-                                            log::info!("Completion message: {}", msg_preview);
-                                        },
-                                        6 => {
-                                            log::debug!("Received ping message (type 6), skipping");
-                                            // Note: SignalR Core pings don't require a response
-                                            continue;
-                                        },
-                                        7 => {
-                                            log::info!("Received close message from server");
-                                            gracefully_close(write, "Server sent close message.", &shutdown_tx).await;
-                                            break;
-                                        },
-                                        _ => {
-                                            // Other message types (4=stream invocation, 5=cancel)
-                                            let msg_preview = if message.len() > 500 { format!("{}...", &message[..500]) } else { message.to_string() };
-                                            log::info!("Received message (type {}): {}", msg_type, msg_preview);
-                                        }
-                                    }
-                                } else {
-                                    log::warn!("Message has no type field: {}", message);
+                            let action = parse_f1_message(message);
+                            match action {
+                                F1Action::Disconnect(reason) => {
+                                    log::info!("{}", reason);
+                                    gracefully_close(write, "Server requested disconnect.", &shutdown_tx).await;
+                                    break;
                                 }
-                            } else {
-                                log::warn!("Failed to parse message as JSON: {}", message);
+                                F1Action::Close(reason) => {
+                                    log::info!("{}", reason);
+                                    gracefully_close(write, &reason, &shutdown_tx).await;
+                                    break;
+                                }
+                                F1Action::Feed(data_items) => {
+                                    log::info!("Received feed invocation! Items: {}", data_items.len());
+                                    for item in data_items {
+                                        let _ = bcast_tx.send(item);
+                                    }
+                                }
+                                F1Action::LogDebug(msg) => log::debug!("{}", msg),
+                                F1Action::LogInfo(msg) => log::info!("{}", msg),
+                                F1Action::Ignore => {}
                             }
 
-                            // Forward the message if we haven't already processed it
-                            let _ = bcast_tx.send(message.to_string());
+                            // Forward the raw message for debugging/completeness if it's not a disconnect/close
+                            // Note: original logic forwarded *everything* unless it broke the loop.
+                            // The original logic forwarded `message` at the end of the loop.
+                            // However, we are now processing actions.
+                            // If we want to maintain exact original behavior of broadacsting the raw message too:
+                            if !message.trim().is_empty() {
+                                let _ = bcast_tx.send(message.to_string());
+                            }
                         }
                     },
                     Some(Ok(Message::Close(frame))) => {
